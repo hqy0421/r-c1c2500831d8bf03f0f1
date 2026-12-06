@@ -40,7 +40,9 @@ class CoverPane(Pane):
 
 class IntakePane(Pane):
     def __init__(self, owner, original):
-        super().__init__(owner, "Survey intake", "Enter exact head-to-tail measurements and leaf references before opening a trial.")
+        super().__init__(owner, "Survey intake",
+                         "Enter exact head-to-tail measurements and leaf references before opening a trial.",
+                         "940x830")
         fields = self.row()
         self.name = self.entry(fields, "Survey title", original.name + " copy", 29)
         self.height = self.entry(fields, "Spine length mm", original.height, 14)
@@ -49,13 +51,17 @@ class IntakePane(Pane):
                                         csv_text(original, "readings"))
         self.losses = self.spreadsheet(self.surface, "Measured edge losses",
                                       csv_text(original, "losses"))
+        self.profiles = self.spreadsheet(self.surface, "Depth segments (optional)",
+                                         csv_text(original, "profiles"))
+        self.protections = self.spreadsheet(self.surface, "Protected bands (optional)",
+                                            csv_text(original, "protections"))
         controls = self.row()
         self.check = self.button(controls, "Check survey", self.verify)
         self.accept = self.button(controls, "Open as new trial", self.adopt, "Export.TButton")
         self.accept.state(["disabled"])
         self.candidate = None
         self.checked = None
-        for editor in (self.readings, self.losses):
+        for editor in (self.readings, self.losses, self.profiles, self.protections):
             editor.bind("<KeyRelease>", lambda event: self.invalidate(), add="+")
         for field in (self.name, self.height, self.saddle):
             field.trace_add("write", lambda *_: self.invalidate())
@@ -66,7 +72,8 @@ class IntakePane(Pane):
 
     def value(self):
         return (self.name.get(), int(self.height.get()), int(self.saddle.get()),
-                self.readings.get("1.0", "end-1c"), self.losses.get("1.0", "end-1c"))
+                self.readings.get("1.0", "end-1c"), self.losses.get("1.0", "end-1c"),
+                self.profiles.get("1.0", "end-1c"), self.protections.get("1.0", "end-1c"))
 
     def verify(self):
         self.invalidate()

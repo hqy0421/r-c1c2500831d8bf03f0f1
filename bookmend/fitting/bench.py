@@ -4,6 +4,7 @@ from dataclasses import dataclass
 
 from bookmend.casework import RESERVE_UM, Survey
 from bookmend.cutting import Part
+from bookmend.fabrication.shaping import CoverageCheck, ProtectionConflict
 
 
 @dataclass(frozen=True)
@@ -31,11 +32,39 @@ class Fit:
     parts: tuple[Part, ...]
     bands: tuple[Band, ...]
     uncovered: tuple[str, ...]
+    coverage: tuple[CoverageCheck, ...] = ()
+
+    @property
+    def guard_checks(self) -> tuple[CoverageCheck, ...]:
+        return tuple(check for check in self.coverage if check is not None)
+
+    @property
+    def protection_conflicts(self) -> tuple[ProtectionConflict, ...]:
+        return tuple(
+            conflict for check in self.guard_checks for conflict in check.conflicts
+        )
+
+    @property
+    def losses_covered(self) -> bool:
+        return all(check.loss_covered for check in self.guard_checks)
+
+    @property
+    def paper_coverage_ok(self) -> bool:
+        return all(check.paper_within_lap for check in self.guard_checks)
+
+    @property
+    def protections_clear(self) -> bool:
+        return all(check.protects_clear for check in self.guard_checks)
 
     @property
     def ready(self) -> bool:
-        return not self.uncovered and all(not part.problems for part in self.parts) and all(
-            band.slack >= 0 for band in self.bands
+        return (
+            not self.uncovered
+            and all(not part.problems for part in self.parts)
+            and all(band.slack >= 0 for band in self.bands)
+            and self.losses_covered
+            and self.paper_coverage_ok
+            and self.protections_clear
         )
 
 
@@ -64,4 +93,5 @@ def compare(survey: Survey, parts: tuple[Part, ...], tension: str) -> Fit:
         or guards[loss.key].start > loss.start
         or guards[loss.key].end < loss.end
     )
-    return Fit(survey, parts, tuple(bands), uncovered)
+    coverage = tuple(part.coverage for part in parts if part.coverage is not None)
+    return Fit(survey, parts, tuple(bands), uncovered, coverage)

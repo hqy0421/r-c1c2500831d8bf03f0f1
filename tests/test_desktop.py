@@ -6,6 +6,7 @@ from unittest.mock import patch
 from xml.etree import ElementTree as ET
 
 from bookmend.desktop import BenchWindow
+from bookmend.workshop.profile import ProfilePane
 
 
 class DesktopTests(unittest.TestCase):
@@ -57,3 +58,32 @@ class DesktopTests(unittest.TestCase):
         self.assertEqual(window.fit.survey.readings[0].before_um, 700)
         self.assertEqual(window.fit.survey.readings[0].trial_um, 240)
         self.assertIn("blocked", window.result.get())
+
+    def test_profile_pane_marks_unavoidable_lap_and_gates_export(self):
+        window = self.window
+        pane = ProfilePane(window, window.job, "G06")
+        self.root.update()
+        # Default sample starts with both coverage gates passing.
+        self.assertIn("protections clear", window.detail.get())
+
+        pane.p_label.set("Margin note")
+        pane.p_start.set("56")
+        pane.p_end.set("60")
+        pane.p_reach.set("3")
+        pane.add_protection()
+        pane.apply()
+        self.root.update()
+        self.assertTrue(window.export_button.instate(["disabled"]))
+        self.assertIn("PROTECTION CROSSED", window.detail.get())
+        values = [window.parts.item(iid, "values") for iid in window.parts.get_children()]
+        g06 = next(row for row in values if row[0].startswith("G06"))
+        self.assertIn("Margin note", g06[-1])
+        self.assertIn("56–60 mm", g06[-1])
+
+        # Removing the band restores both gates and re-enables the real-contour export.
+        pane.protection_grid.selection_set("Margin note")
+        pane.remove_protection()
+        pane.apply()
+        self.root.update()
+        self.assertFalse(window.export_button.instate(["disabled"]))
+        pane.destroy()

@@ -5,12 +5,13 @@ import io
 import re
 
 from bookmend.case.documents import integer, survey_from
+from bookmend.case.survey import DepthSegment, Protection
 
 
 def _read_table(text, header, limit):
     if not isinstance(text, str) or len(text) > 29000:
         raise ValueError("Enter a survey table of at most 29,000 characters.")
-    buffer = io.StringIO(text.removeprefix("\ufeff"), newline="")
+    buffer = io.StringIO(text.removeprefix("﻿"), newline="")
     parser = csv.reader(buffer, strict=True)
     try:
         headings = next(parser, [])
@@ -40,10 +41,18 @@ def _number(cells, name, line):
     return int(value)
 
 
-def intake(name, height, saddle, readings, losses):
+def _optional_table(text, header, limit):
+    if text is None or not text.strip():
+        return []
+    return _read_table(text, header, limit)
+
+
+def intake(name, height, saddle, readings, losses, profiles="", protections=""):
     integer(height, 20, 400, "Spine")
     before = _read_table(readings, ("start", "end", "before_um", "trial_um"), 150)
     damaged = _read_table(losses, ("key", "leaf", "start", "end", "depth"), 130)
+    shaped = _optional_table(profiles, ("key", "start", "end", "depth"), 260)
+    guarded = _optional_table(protections, ("key", "label", "start", "end", "reach"), 260)
     read = [
         {key: _number(cells, key, number) for key in cells}
         for number, cells in before
@@ -52,6 +61,27 @@ def intake(name, height, saddle, readings, losses):
         {key: value if key in ("key", "leaf") else _number(cells, key, number) for key, value in cells.items()}
         for number, cells in damaged
     ]
+    segments_by_key = {}
+    for number, cells in shaped:
+        segments_by_key.setdefault(cells["key"], []).append({
+            "start": _number(cells, "start", number),
+            "end": _number(cells, "end", number),
+            "depth": _number(cells, "depth", number),
+        })
+    protections_by_key = {}
+    for number, cells in guarded:
+        protections_by_key.setdefault(cells["key"], []).append({
+            "label": cells["label"],
+            "start": _number(cells, "start", number),
+            "end": _number(cells, "end", number),
+            "reach": _number(cells, "reach", number),
+        })
+    for row in damage:
+        key = row["key"]
+        if key in segments_by_key:
+            row["segments"] = segments_by_key[key]
+        if key in protections_by_key:
+            row["protections"] = protections_by_key[key]
     return survey_from({"name": name, "height": height, "saddle": saddle, "readings": read, "losses": damage})
 
 
@@ -64,6 +94,20 @@ def csv_text(survey, kind):
     elif kind == "losses":
         writer.writerow(("key", "leaf", "start", "end", "depth"))
         writer.writerows((r.key, r.leaf, r.start, r.end, r.depth) for r in survey.losses)
+    elif kind == "profiles":
+        writer.writerow(("key", "start", "end", "depth"))
+        for loss in survey.losses:
+            writer.writerows(
+                (loss.key, segment.start, segment.end, segment.depth)
+                for segment in loss.measured_segments()
+            )
+    elif kind == "protections":
+        writer.writerow(("key", "label", "start", "end", "reach"))
+        for loss in survey.losses:
+            writer.writerows(
+                (loss.key, item.label, item.start, item.end, item.reach)
+                for item in loss.protections
+            )
     else:
-        raise ValueError("Choose readings or losses.")
+        raise ValueError("Choose readings, losses, profiles or protections.")
     return output.getvalue()

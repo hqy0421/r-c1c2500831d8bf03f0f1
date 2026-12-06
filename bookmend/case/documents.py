@@ -9,7 +9,9 @@ import re
 from tempfile import NamedTemporaryFile
 
 from bookmend.case.job import GuardChoice, Job
-from bookmend.case.survey import Loss, Material, Reading, RESERVE_UM, Survey
+from bookmend.case.survey import (
+    DepthSegment, Loss, Material, Protection, Reading, RESERVE_UM, Survey,
+)
 
 
 MAX_CASE_BYTES = 740_000
@@ -101,11 +103,37 @@ def survey_from(raw):
         ))
     losses = []
     for row in list_value(raw["losses"], 130, "Losses"):
-        object_value(row, ("key", "leaf", "start", "end", "depth"), "Loss")
+        if not isinstance(row, dict) or not {
+            "key", "leaf", "start", "end", "depth",
+        } <= set(row) <= {
+            "key", "leaf", "start", "end", "depth", "segments", "protections",
+        }:
+            raise ValueError("Loss fields do not match the case format.")
+        segments = []
+        for piece in list_value(row.get("segments", []), 130, "Depth segments"):
+            object_value(piece, ("start", "end", "depth"), "Depth segment")
+            segments.append(DepthSegment(
+                integer(piece["start"], 0, height - 1, "Segment start"),
+                integer(piece["end"], 1, height, "Segment end"),
+                integer(piece["depth"], 1, 30, "Segment depth"),
+            ))
+        protections = []
+        for piece in list_value(row.get("protections", []), 130, "Protected bands"):
+            if not set(piece) in (
+                {"label", "start", "end"}, {"label", "start", "end", "reach"},
+            ):
+                raise ValueError("Protected band fields do not match the case format.")
+            protections.append(Protection(
+                text(piece["label"], 60, "Protection label"),
+                integer(piece["start"], 0, height - 1, "Protection start"),
+                integer(piece["end"], 1, height, "Protection end"),
+                integer(piece.get("reach", 0), 0, 30, "Protection reach"),
+            ))
         losses.append(Loss(
             token(row["key"], PART_ID, "Loss key"), text(row["leaf"], 60, "Leaf reference"),
             integer(row["start"], 0, height - 1, "Loss start"),
             integer(row["end"], 1, height, "Loss end"), integer(row["depth"], 1, 30, "Loss depth"),
+            tuple(segments), tuple(protections),
         ))
     value = Survey(text(raw["name"], 92, "Survey name"), height, integer(raw["saddle"], 1, 60, "Saddle"),
                    tuple(readings), tuple(losses))

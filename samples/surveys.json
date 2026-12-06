@@ -29,14 +29,22 @@
         "leaf": "Leaf 06",
         "start": 45,
         "end": 69,
-        "depth": 3
+        "depth": 3,
+        "segments": [
+          {"start": 45, "end": 53, "depth": 2},
+          {"start": 53, "end": 62, "depth": 5},
+          {"start": 62, "end": 69, "depth": 3}
+        ]
       },
       {
         "key": "G19",
         "leaf": "Leaf 19",
         "start": 72,
         "end": 98,
-        "depth": 5
+        "depth": 5,
+        "protections": [
+          {"label": "Deckled tongue", "start": 84, "end": 89, "reach": 6}
+        ]
       },
       {
         "key": "G32",

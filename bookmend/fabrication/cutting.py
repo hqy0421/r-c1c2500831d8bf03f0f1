@@ -3,6 +3,7 @@
 from dataclasses import dataclass
 
 from bookmend.casework import RESERVE_UM, Loss, Material, Survey
+from bookmend.fabrication.shaping import CoverageCheck, GuardProfile, check_coverage, shape_guard
 
 
 @dataclass(frozen=True)
@@ -14,13 +15,20 @@ class Part:
     width: int
     material: Material
     problems: tuple[str, ...]
+    profile: GuardProfile | None = None
+    coverage: CoverageCheck | None = None
 
     @property
     def length(self) -> int:
         return self.end - self.start
 
+    @property
+    def shaped(self) -> bool:
+        return self.profile is not None
 
-def _blank(key, role, start, end, width, material, tension, reversible, problems=()):
+
+def _blank(key, role, start, end, width, material, tension, reversible, problems=(),
+           profile=None, coverage=None):
     issues = list(problems)
     if material.role != role:
         issues.append("Stock is rated for a different kind of blank.")
@@ -32,7 +40,7 @@ def _blank(key, role, start, end, width, material, tension, reversible, problems
         issues.append("Stock cannot be released by the bench's reversible method.")
     if end - start > material.long_mm or width > material.cross_mm:
         issues.append("Blank exceeds the available stock dimensions.")
-    return Part(key, role, start, end, width, material, tuple(issues))
+    return Part(key, role, start, end, width, material, tuple(issues), profile, coverage)
 
 
 def cut_guard(
@@ -44,9 +52,17 @@ def cut_guard(
         problems.append("Guard needs at least 3 mm of lap.")
     if start < 0 or end > survey.height:
         problems.append("Full end laps do not fit between head and tail.")
+    profile = shape_guard(loss, lap)
+    coverage = check_coverage(loss, profile, lap)
+    if not coverage.loss_covered:
+        problems.append("Shaped guard leaves part of the measured loss uncovered.")
+    if not coverage.paper_within_lap:
+        problems.append("Shaped guard covers more intact paper than the chosen lap allows.")
+    for conflict in coverage.conflicts:
+        problems.append("Unavoidable lap on protected paper: " + conflict.describe())
     return _blank(
-        loss.key, "guard", start, end, loss.depth + lap,
-        material, tension, reversible, problems,
+        loss.key, "guard", start, end, profile.max_width,
+        material, tension, reversible, problems, profile, coverage,
     )
 
 

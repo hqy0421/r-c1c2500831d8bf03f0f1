@@ -21,6 +21,7 @@ from bookmend.workshop.inspection import InspectionPane
 from bookmend.workshop.inventory import InventoryPane
 from bookmend.workshop.packing import StockPane, TrayPane
 from bookmend.workshop.photos import PhotoPane
+from bookmend.workshop.profile import ProfilePane
 from bookmend.workshop.returning import ReturnPane
 
 
@@ -149,6 +150,7 @@ class BenchWindow(ttk.Frame):
             ("Open case", self._open_case_file),
             ("Save case", lambda: CoverPane(self, self.job, self.case_notes)),
             ("Survey intake", lambda: IntakePane(self, self.job.original)),
+            ("Edge profile", lambda: ProfilePane(self, self.job, self.loss_key.get())),
             ("Inventory", lambda: InventoryPane(self, self.material_log)),
             ("Stock plan", lambda: StockPane(self, self.fit)),
             ("Tray check", lambda: TrayPane(self, self.fit)),
@@ -321,18 +323,30 @@ class BenchWindow(ttk.Frame):
         before = min(band.before_slack for band in self.fit.bands)
         after = min(band.slack for band in self.fit.bands)
         self.result.set("Trial fits · ready to cut" if self.fit.ready else "Trial blocked")
+        gates = self._gate_summary()
         self.detail.set(f"Minimum margin  {before:+d} → {after:+d} µm   ·   "
-                        f"{blocked} tight bands   ·   {len(self.fit.uncovered)} uncovered losses")
+                        f"{blocked} tight bands   ·   {len(self.fit.uncovered)} uncovered losses   ·   {gates}")
         self.export_button.state(["!disabled" if self.fit.ready else "disabled"])
         self.parts.delete(*self.parts.get_children())
         leaves = {item.key: item.leaf for item in self.fit.survey.losses}
         for part in self.fit.parts:
             location = leaves.get(part.key, "Full spine")
             status = "  ".join(part.problems) if part.problems else "Stock and dimensions accepted"
+            cut = f"{part.width} × {part.length} mm"
+            if part.shaped:
+                cut += " · profiled"
             self.parts.insert("", "end", iid=part.key, tags=("issue" if part.problems else "ok",), values=(
-                f"{part.key} · {location}", part.material.label, f"{part.width} × {part.length} mm", status,
+                f"{part.key} · {location}", part.material.label, cut, status,
             ))
         self._draw()
+
+    def _gate_summary(self):
+        if not self.fit.guard_checks:
+            return "no shaped guards"
+        loss_gate = "loss covered" if self.fit.losses_covered else "GAP UNCOVERED"
+        paper_gate = "paper within lap" if self.fit.paper_coverage_ok else "PAPER OVER-COVERED"
+        protect_gate = "protections clear" if self.fit.protections_clear else "PROTECTION CROSSED"
+        return f"{loss_gate} · {paper_gate} · {protect_gate}"
 
     def _axis(self):
         start = 146
@@ -368,13 +382,32 @@ class BenchWindow(ttk.Frame):
                 if x(band.end) - x(band.start) >= 54:
                     label((x(band.start) + x(band.end)) / 2, y + 12, f"{slack:+d}", WHITE, "center")
         bad = set(self.fit.uncovered)
+        conflict_spans = [
+            (conflict.start, conflict.end) for conflict in self.fit.protection_conflicts
+        ]
         for loss in self.fit.survey.losses:
+            self._draw_loss(canvas, x, loss, loss.key in bad, conflict_spans)
+
+    def _draw_loss(self, canvas, x, loss, uncovered, conflict_spans):
+        # Each measured depth segment gets a band whose height follows its depth.
+        for segment in loss.measured_segments():
+            depth_share = 12 + 12 * segment.depth / 30
+            crossed = any(first < segment.end and segment.start < last for first, last in conflict_spans)
             canvas.create_rectangle(
-                x(loss.start), 163, x(loss.end), 187, fill=RED if loss.key in bad else AMBER, outline=WHITE,
+                x(segment.start), 187 - depth_share, x(segment.end), 187,
+                fill=RED if (uncovered or crossed) else AMBER, outline=WHITE,
             )
-            if x(loss.end) - x(loss.start) >= 32:
-                label((x(loss.start) + x(loss.end)) / 2, 175, loss.key,
-                      WHITE if loss.key in bad else INK, "center")
+        # Protected bands sit above the profile: blue for a tongue, violet for ink.
+        for protection in loss.protections:
+            canvas.create_rectangle(
+                x(protection.start), 158, x(protection.end), 162,
+                fill="#7a5cc4" if protection.reach else "#3f7fbf", outline=WHITE,
+            )
+        if x(loss.end) - x(loss.start) >= 32:
+            canvas.create_text(
+                (x(loss.start) + x(loss.end)) / 2, 175, text=loss.key,
+                fill=WHITE, anchor="center", font=("TkDefaultFont", 10),
+            )
 
     def _pick_band(self, event):
         left, span = self._axis()

@@ -79,13 +79,21 @@ class BenchTests(unittest.TestCase):
     def test_svg_cut_geometry_follows_applied_lap(self):
         tree = ET.fromstring(make_sheet(self.job))
         self.assertTrue(tree.attrib["width"].endswith("mm"))
-        guard = tree.find("svg:g[@id='G06']/svg:rect", NS)
-        self.assertEqual((guard.attrib["width"], guard.attrib["height"]), ("8", "34"))
+        group = tree.find("svg:g[@id='G06']", NS)
+        guard = group.find("svg:rect", NS)
+        # The rectangle is the stock envelope; the data-contour path is the real cut.
+        self.assertEqual((guard.attrib["width"], guard.attrib["height"]), ("10", "34"))
+        contour = group.find("svg:path[@data-contour]", NS)
+        self.assertIsNotNone(contour)
+        # End-lap band is only 5 mm wide; the deepest measured band reaches 5+5 = 10 mm.
+        self.assertTrue(contour.attrib["d"].startswith("M 45 33 L 50 33"))
+        self.assertIn("55 46", contour.attrib["d"])
         self.change_first_guard(lap=3)
         tree = ET.fromstring(make_sheet(self.job))
-        guard = tree.find("svg:g[@id='G06']/svg:rect", NS)
+        group = tree.find("svg:g[@id='G06']", NS)
+        guard = group.find("svg:rect", NS)
         self.assertEqual((guard.attrib["width"], guard.attrib["height"]), ("6", "30"))
-        self.assertIsNotNone(tree.find("svg:g[@id='G06']/svg:path", NS))
+        self.assertIsNotNone(group.find("svg:path[@data-contour]", NS))
 
     def test_blocked_export_does_not_replace_previous_sheet(self):
         with TemporaryDirectory() as directory:

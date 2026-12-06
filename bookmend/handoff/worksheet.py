@@ -40,10 +40,20 @@ def make_sheet(job: Job) -> str:
         group = _element(svg, "g", id=part.key)
         _label(group, x, 25, f"{part.key} · {part.material.key}", 3)
         _label(group, x, 30, f"{part.start}–{part.end} mm on spine", 2.6)
-        _element(group, "rect", x=x, y=33, width=part.width, height=part.length,
-                 fill="none", stroke="#172d2c", stroke_width="0.25")
-        tip = x + part.width / 2
-        end = 33 + part.length - 2
+        top = 33
+        if part.shaped:
+            # Faint envelope rectangle; the data-contour path is the real cut line.
+            _element(group, "rect", x=x, y=top, width=part.width, height=part.length,
+                     fill="none", stroke="#c3d2cb", stroke_width="0.2", stroke_dasharray="1 1")
+            _element(group, "path", d=part.profile.path_d(float(x), float(top)),
+                     fill="none", stroke="#172d2c", stroke_width="0.3",
+                     data_contour="measured-depth profile")
+            tip = x + min(part.width / 2, 6)
+        else:
+            _element(group, "rect", x=x, y=top, width=part.width, height=part.length,
+                     fill="none", stroke="#172d2c", stroke_width="0.25")
+            tip = x + part.width / 2
+        end = top + part.length - 2
         _element(group, "path", d=f"M {tip} 35 V {end} m -1 -1 l 1 1 l 1 -1",
                  fill="none", stroke="#2d6d62", stroke_width="0.3")
         x += max(37, part.width + 8)

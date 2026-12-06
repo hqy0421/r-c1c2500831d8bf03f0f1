@@ -15,10 +15,22 @@ With Python 3.11+ and Tk 8.6, run `python -m bookmend` from the repository. The 
 
 Spine positions run from the head to the tail in millimetres. A guard extends by the chosen lap at both ends of its measured loss and adds one lap to the missing edge depth. The bench requires a 3 mm minimum lap and a blank fully on the spine. It checks stock dimensions, grain direction, reversible rating and tension. A dry-fit band accumulates the material gauges wherever accepted blanks overlap. It passes when trial clearance covers that stack plus the tension reserve. Both the material ratings and the sizing rules are synthetic workshop rules.
 
+## Shaped edge guards
+
+A torn edge loses paper by different amounts along its length, so a straight strip cut to the deepest point buries every shallower section under needless stock. The bench instead shapes each guard from the **measured head-to-tail depth segments**: every constant-depth band is cut at its own depth plus the chosen lap, while the head and tail end laps keep only the lap width. A single-depth loss is handled as one band, so older surveys keep working unchanged.
+
+Record depth segments and protected paper with **Edge profile**. Two coverage gates must both pass before a real contour is exported:
+
+- **Loss coverage** — every measured depth segment is covered by at least `depth + lap`; any short stretch is reported by its head–tail position.
+- **Intact-paper coverage** — surviving paper may carry no more than the chosen lap. The profiled blank never extends the deepest depth onto the end laps.
+
+A **good-paper tongue** (reach 0, paper starting at the edge) or a **handwriting band** (positive reach, ink beginning further in) is recorded per loss. Whenever the required lap cannot avoid crossing one, the bench names the exact head–tail segment and the lap millimetres that land on it; the trial stays blocked until the lap is reduced (respecting the 3 mm minimum) or the band is removed in consultation. Only when the protection gate and the paper-coverage gate both pass does the SVG export unlock, and the cut sheet then draws the measured-depth contour (`data-contour` path) rather than a rectangle.
+
 ## Public tests
 
 ```bash
 python3 -B -m unittest discover -s tests -p 'test_bench.py' -v
+python3 -B -m unittest discover -s tests -p 'test_shaping.py' -v
 xvfb-run -a -s '-screen 0 1280x850x24' python3 -B -m unittest discover -s tests -p 'test_desktop.py' -v
 ```
 
